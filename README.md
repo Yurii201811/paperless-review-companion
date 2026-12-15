@@ -1,90 +1,32 @@
 # Paperless Review Companion
 
-[![CI](https://github.com/Yurii201811/paperless-review-companion/actions/workflows/ci.yml/badge.svg)](https://github.com/Yurii201811/paperless-review-companion/actions/workflows/ci.yml)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![CI](https://github.com/Yurii201811/paperless-review-companion/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Yurii201811/paperless-review-companion/actions/workflows/ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-2563eb.svg)](pyproject.toml)
+[![License MIT](https://img.shields.io/badge/license-MIT-287a50.svg)](LICENSE)
 
-Manifest-first, local-model document triage for Paperless-ngx.
+Preview suggested tags for Paperless-ngx documents before changing your archive.
+Start with five sample documents. The rules-only demo runs locally without a Paperless server or a model download.
 
-Paperless Review Companion helps you review a large Paperless-ngx archive without
-letting an AI write directly into your document system. It exports document
-metadata/OCR excerpts, classifies each document with a local Ollama model or a
-transparent rules-only fallback, writes a JSONL manifest, and renders small
-human review reports before any optional tag write-back.
+[Try the demo](#quick-demo) · [See the documents](sample_data/demo_documents.jsonl) · [Connect Paperless](#paperless-api-review) · [Privacy](docs/privacy.md)
 
-The project is designed for private archives, self-hosted setups, and cautious
-operators. It does not require paid LLM APIs.
+| Review step | What the sample shows |
+| --- | --- |
+| Classify | 5 documents reviewed |
+| Prioritize | 3 documents in the focus queue |
+| Check proposed tags | 4 of 5 rows pass the checks |
+| Investigate | 1 low-confidence result and 0 proposed deletions |
 
-## Why This Exists
+## Quick demo
 
-Large Paperless archives often become searchable but not understandable. You may
-have thousands of scans, invoices, IDs, travel files, letters, and old notes, but
-you still need a safe way to answer:
-
-- What needs my attention first?
-- Which documents are identity, finance, health, legal, or routine archive?
-- Which model classifications are too weak to trust?
-- What tags would be added if I approved write-back?
-
-This tool keeps the answer in manifests and reports first. Paperless remains
-unchanged until you review an explicit dry-run plan.
-
-## Features
-
-- Reads Paperless documents through the official REST API.
-- Can also classify an exported JSONL document file for offline tests.
-- Uses Ollama locally by default, with no cloud LLM dependency.
-- Refuses non-loopback model endpoints unless you explicitly opt in for that run.
-- Includes a rules-only mode for deterministic dry runs and CI.
-- Writes append-only JSONL manifests.
-- Deduplicates repeated manifest rows by document ID when rendering reports.
-- Produces three review surfaces:
-  - full report
-  - executive triage
-  - small focus queue
-- Creates a write-back dry-run plan that only proposes controlled tags.
-- Optional guarded tag write-back through the Paperless API.
-- Never proposes document deletion.
-
-## Project Signals
-
-- Public-safe JSONL fixture for deterministic rules-only demos and CI.
-- Local-first design: no paid LLM API is required.
-- Manifest-first workflow with dry-run write-back planning before any live tag
-  changes.
-- Tests cover review classification, manifest loading, report rendering, and
-  write-back safety gates.
-- MIT licensed with privacy, setup, architecture, and security docs.
-
-## Safety Model
-
-The default workflow is:
-
-1. Read document metadata/OCR excerpts.
-2. Classify into a local JSONL manifest.
-3. Render reports.
-4. Generate a dry-run write-back plan.
-5. Review the plan manually.
-6. Apply controlled tags only if you pass explicit apply flags.
-
-No raw private archive output belongs in this repository. The `.gitignore`
-excludes manifests, reports, local exports, `.env`, and caches.
-
-## Install
+Use Python 3.11 or later. The commands below use a macOS or Linux shell.
 
 ```bash
-python3 -m pip install -e ".[dev]"
+git clone https://github.com/Yurii201811/paperless-review-companion.git
+cd paperless-review-companion
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
 ```
-
-Optional local model runtime:
-
-```bash
-ollama pull gemma3:4b
-```
-
-## Quick Demo
-
-Run a private-data-free fixture through rules-only mode:
 
 ```bash
 paperless-review review \
@@ -98,20 +40,31 @@ paperless-review focus review/demo-review.jsonl --output review/demo-focus.md
 paperless-review plan-writeback review/demo-review.jsonl --output review/demo-plan.jsonl --report review/demo-plan.md
 ```
 
-## Paperless API Review
+Open [the sample input](sample_data/demo_documents.jsonl) beside the generated
+`review/demo-focus.md` and `review/demo-plan.md`. The plan flags document 5,
+a screenshot with a confidence score of 0.65. Its classification needs review.
+**The sample plan cannot be applied as a batch.** No archive changes occur during this demo.
 
-Export values in your shell:
+## How review works
+
+- **Read** an exported JSONL file or fetch metadata and OCR excerpts from Paperless.
+- **Classify** with rules or a local Ollama model. Each review appends a record to a JSONL manifest. Reports use the latest review for each document.
+- **Inspect** the full report, triage summary or shorter focus queue. The plan lists the controlled tags and any reasons to stop.
+- **Decide** whether to apply tags. The separate write-back command checks the entire plan. It never proposes document deletion.
+
+[Architecture](docs/architecture.md) · [Document categories](#categories) · [Roadmap](docs/roadmap.md)
+
+## Paperless API review
+
+The steps below read your own documents. Start with a small batch and keep the reports private.
+Follow the [Paperless setup guide](docs/paperless-setup.md) to set `PAPERLESS_URL` and `PAPERLESS_TOKEN`
+in your shell. The CLI does not load a `.env` file automatically.
+
+For model-assisted review, install Ollama and download the model first.
 
 ```bash
-export PAPERLESS_URL="http://127.0.0.1:8000"
-export PAPERLESS_TOKEN="your-paperless-api-token"
+ollama pull gemma3:4b
 ```
-
-The CLI reads these values from the process environment; it does not load a
-`.env` file automatically. If you keep a local `.env`, load it into your shell
-before running the command. Prefer the environment variable over
-`--paperless-token`, because command-line arguments can be visible in process
-listings.
 
 Review the first 25 documents with Ollama:
 
@@ -131,9 +84,13 @@ leave your machine and must be supplied again on each intentional remote run.
 Resume into the same manifest by running with the same `--output`; later rows
 replace earlier rows for reporting, but the manifest remains append-only.
 
-## Write-Back
+## Write-back
 
-Write-back is tag-only and guarded. First create a plan:
+**Only use this section with a reviewed plan from your own archive.** A dry run checks the
+plan before you decide whether to change document tags. Keep raw exports, manifests and
+reports out of version control.
+
+Create a proposed tag plan from the manifest.
 
 ```bash
 paperless-review plan-writeback review/paperless-review.jsonl \
@@ -141,14 +98,17 @@ paperless-review plan-writeback review/paperless-review.jsonl \
   --report review/writeback-plan.md
 ```
 
-Dry-run the plan against Paperless:
+Preview the proposed changes with a dry run.
 
 ```bash
 paperless-review apply-writeback review/writeback-plan.jsonl \
   --dry-run
 ```
 
-Apply only after reviewing the plan:
+<details>
+<summary>Apply reviewed tags to a live Paperless archive</summary>
+
+The following command changes tags. Run it only after checking the entire plan.
 
 ```bash
 PAPERLESS_REVIEW_APPLY=YES paperless-review apply-writeback review/writeback-plan.jsonl \
@@ -165,40 +125,21 @@ reviewed category, type, sensitivity, and action fields. Every JSONL line must
 be an object. Regenerate older plans after upgrading instead of editing them
 into the new schema.
 
+</details>
+
 ## Categories
 
-The built-in taxonomy is intentionally practical:
+The [classification rules](src/paperless_review_companion/review.py) use ten categories.
+They cover legal, finance and tax, housing and travel, personal health, identity,
+learning, work, media, personal strategy and other documents.
 
-- `legal`
-- `finance_tax`
-- `housing_travel`
-- `health_personal`
-- `identity`
-- `learning_books`
-- `work_product`
-- `media`
-- `personal_strategy`
-- `other`
+## Development
 
-You can change the prompt and rules in `src/paperless_review_companion/review.py`.
-
-## Checks
+From the repository root with the virtual environment active, run the same checks as [CI](.github/workflows/ci.yml) on Python 3.11–3.14.
 
 ```bash
-python3 -m pytest
-python3 -m compileall src tests
+python -m pytest
+python -m compileall -q src tests
 ```
 
-## Documentation
-
-- [Architecture](docs/architecture.md)
-- [Privacy and safety](docs/privacy.md)
-- [Paperless setup](docs/paperless-setup.md)
-- [Roadmap](docs/roadmap.md)
-- [Changelog](CHANGELOG.md)
-
-## Project Status
-
-This is an MVP companion CLI. It is useful for local-first Paperless archive
-triage, but it should be run on small batches first and reviewed carefully
-before enabling write-back.
+[Contributing](CONTRIBUTING.md) · [Report a security issue](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
