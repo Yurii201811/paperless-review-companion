@@ -1,0 +1,3 @@
+include sample_data/demo_documents.jsonl
+include sample_data/demo_candidate.jsonl
+include sample_data/demo_reference.jsonl
