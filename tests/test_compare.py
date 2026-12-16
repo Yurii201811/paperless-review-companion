@@ -8,6 +8,7 @@ import pytest
 
 from paperless_review_companion import cli
 from paperless_review_companion.compare import compare_reviews, render_comparison
+from paperless_review_companion.compare_html import render_html
 from paperless_review_companion.manifest import load_jsonl, write_jsonl
 from paperless_review_companion.review import normalize_review
 
@@ -73,6 +74,14 @@ def test_demo_exposes_regression_hidden_by_equal_totals(tmp_path, monkeypatch, c
     report = json.loads(output.read_text(encoding="utf-8"))
     assert report["documents"][1]["gained"] == ["type"]
     assert report["documents"][2]["lost"] == ["action_needed"]
+    html = tmp_path / "comparison.html"
+    assert cli.main([*args, "--output", str(html), "--format", "html", "--check"]) == 3
+    page = html.read_text(encoding="utf-8")
+    assert page == render_html(report)
+    assert "Regression check failed" in page
+    assert "Improved · type" in page and "Regressed · action flag" in page
+    assert page.count('<i class="match">') == 8
+    assert page.count('<i class="diff">') == 2
     del report["documents"]
     assert report == summary
 
@@ -81,7 +90,7 @@ def test_ignore_free_form_tags_and_never_echo_document_text():
     result = compare_reviews([prediction()], [prediction(suggested_tags=["not_a_controlled_tag"])], [label()])
     assert result["check_passed"]
     assert result["candidate"]["exact"] == 1
-    for output in [json.dumps(result), render_comparison(result)]:
+    for output in [json.dumps(result), render_comparison(result), render_html(result)]:
         assert "private" not in output.lower()
         assert "not_a_controlled_tag" not in output
 
@@ -252,6 +261,8 @@ def test_cli_exit_status_and_input_protection(tmp_path, capsys):
     for path in [baseline, candidate, reference, alias, indirect]:
         assert cli.main([*args, "--output", str(path)]) == 1
         assert "separate" in capsys.readouterr().err
+        assert cli.main([*args, "--format", "html", "--output", str(path)]) == 1
+        assert "separate" in capsys.readouterr().err
     assert load_jsonl(candidate) == [prediction()]
     candidate.write_text("[]\n", encoding="utf-8")
     assert cli.main([*args, "--check"]) == 1
@@ -259,3 +270,82 @@ def test_cli_exit_status_and_input_protection(tmp_path, capsys):
     candidate.write_text("", encoding="utf-8")
     assert cli.main([*args, "--check"]) == 3
     assert "Paired 0 of 1" in capsys.readouterr().out
+
+
+def test_html_summary_omits_rows_and_order_even_in_source(tmp_path, capsys):
+    base, new, key = [tmp_path / f"private-{x}.jsonl" for x in ("base", "new", "key")]
+    write_jsonl(base, [prediction(851009121, document_type="private_memo")])
+    write_jsonl(new, [prediction(851009121, document_type="answer_key_type")])
+    write_jsonl(key, [label(851009121, document_type="answer_key_type")])
+    args = ["compare", str(base), str(new), "--reference", str(key), "--format", "html", "--check"]
+    assert cli.main(args) == 0
+    page = capsys.readouterr().out
+    assert "Regression check passed" in page and "1 improvement" in page
+    assert "Document 851009121" in page
+    assert "type:private_memo" in page and "type:answer_key_type" in page
+    assert "private-base" not in page and "Private OCR" not in page
+    assert cli.main([*args, "--summary-only"]) == 0
+    summary = capsys.readouterr().out
+    assert "Summary only" in summary and "Regression check passed" in summary
+    assert 'width:100.000%' in summary
+    for value in ("851009121", "private_memo", "answer_key_type", "private-", "private ocr", "<fieldset", "<li ", 'class="marks"'):
+        assert value not in summary.lower()
+
+
+def test_html_mixed_outcome_survives_each_filter():
+    page = render_html(compare_reviews(
+        [prediction(document_type="note")],
+        [prediction(action_needed=False, confidence=0.4)],
+        [label()],
+    ))
+    assert '<li class="entry loss gain new manual">' in page
+    assert "New manual review" in page
+    assert "1 new review flag" in page
+    assert "Regressed · action flag" in page and "Improved · type" in page
+    assert '<label for="filter-new">New review <b>1</b>' in page
+    assert 'id="filter-incomplete" disabled' in page
+    assert "Regression check failed" in page
+
+
+def test_html_unpaired_errors_remain_visible_without_raw_failure_details():
+    before = [prediction(i) for i in range(1, 7)]
+    after = [prediction(i) for i in range(1, 6)]
+    after[0].update(status="model_error", error="private error text")
+    after[1]["review"]["parse_error"] = True
+    after[2]["review"]["document_id"] = 42
+    after[3]["review"]["confidence"] = -1
+    after[4]["document"]["title"] = "unrelated file"
+    page = render_html(compare_reviews(before, after, [label(i) for i in range(1, 7)]))
+    assert "6 unpaired documents" in page and "0 comparable pairs" in page
+    assert page.count('class="entry incomplete"') == 6
+    assert page.count('<i class="unscored">') == 7
+    for reason in (
+        "Model error", "Could not parse the response", "Document ID mismatch",
+        "Invalid review", "Input changed", "Missing result",
+    ):
+        assert f'<th scope="row">{reason}</th>' in page
+        assert f'<span class="muted">{reason}</span>' in page
+    assert "private error text" not in page and "unrelated file" not in page
+
+
+def test_html_is_standalone_and_escapes_display_values():
+    report = compare_reviews([prediction()], [prediction()], [label()])
+    # Exercise the output boundary even if a future taxonomy permits markup.
+    report["documents"][0]["candidate"]["unexpected"] = ['type:<img src=x>&"']
+    report["documents"][0]["lost"] = ["<script>"]
+    page = render_html(report)
+    assert "&lt;img src=x&gt;&amp;&quot;" in page
+    assert "&lt;script&gt;" in page
+    assert "default-src 'none'" in page and "@media print" in page
+    for content in ("<script", "<img", "<iframe", "<form", "https:", "http:", "@import", "url("):
+        assert content not in page.lower()
+
+
+def test_html_large_batch_uses_aggregate_bars_and_keeps_details():
+    labels = [label(i) for i in range(1, 21)]
+    left = [prediction(row["document_id"]) for row in labels]
+    page = render_html(compare_reviews(left, left[:-1], labels))
+    assert 'class="marks"' not in page
+    assert 'width:95.000%' in page and 'width:100.000%' in page
+    assert "19 comparable pairs" in page and "1 unpaired document" in page
+    assert page.count("<h3>Document ") == 20

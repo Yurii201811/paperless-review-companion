@@ -26,6 +26,22 @@ The first command runs the real classifier on [fictional documents](../sample_da
 
 Both runs get four documents exactly right. The gain on document 2 does not cancel the regression on document 3. The report therefore ends with **Regression check failed**. Without `--check` the command returns success when the report is produced.
 
+## Review a comparison in the browser
+
+Use the same inputs to create a single HTML file.
+
+```bash
+paperless-review compare review/demo-review.jsonl sample_data/demo_candidate.jsonl \
+  --reference sample_data/demo_reference.jsonl \
+  --format html --output review/comparison.html
+```
+
+Open the saved file directly in a browser. It has no scripts, remote fonts or other external dependencies. For up to twelve labelled documents, the marks follow document ID order. Larger batches and summaries show the fraction of all labelled documents that match exactly. Check **Run totals** for missing or unscored predictions.
+
+Use **Tab** to reach the filters and the arrow keys to switch between them. **Regressed** shows new field errors. **Improved** shows corrections. One document can appear in both groups. **Manual review** includes flags from either run. If a paired document first needs review in the candidate, **New review** isolates it. **Unpaired** lists cases where a fair comparison was impossible.
+
+Filters only change the screen. **Print includes every document.** To omit IDs and individual tag values from the file itself, add `--summary-only` and write to a separate filename. Keep even the summary private when a small sample might identify someone.
+
 ## Set up a private comparison
 
 1. **Freeze one export.** Pick a representative sample from one archive. Include weak scans, similar document types and cases where an action is easy to miss. Check that pre-existing tags in the model input do not give away the answers you intend to test.
@@ -69,7 +85,7 @@ paperless-review compare review/baseline.jsonl review/candidate.jsonl \
 | 2 | The command-line arguments were invalid. |
 | 3 | With `--check`, at least one labelled ID could not be paired, a previously correct field became wrong, or a document now needs review. The report is still available. |
 
-The default Markdown report and `--format json` include document IDs and changed labels. `--summary-only` removes per-document details. Keep all three inputs and outputs [private](privacy.md). Only use fictional data in public CI.
+Markdown is the default. All three formats include document IDs and changed labels unless you use `--summary-only`. The exit codes are the same across formats. Keep all three inputs and outputs [private](privacy.md). Only use fictional data in public CI.
 
 ## Related tools
 

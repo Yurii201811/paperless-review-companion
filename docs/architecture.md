@@ -17,6 +17,7 @@ flowchart TD
   D --> J[Offline controlled tag comparison]
   K[Second manifest] --> J
   L[Human-reviewed labels] --> J
+  J --> N[Markdown, JSON or offline HTML]
 ```
 
 ## Components
@@ -25,6 +26,7 @@ flowchart TD
 - `review.py`: prompt construction, Ollama calls, rules-only fallback, and result
   normalization.
 - `compare.py` scores paired runs against [human-reviewed labels](comparing-runs.md) offline.
+- `compare_html.py` turns the scored report into one file using the packaged `comparison.css`. The CLI removes individual results before rendering a summary. The renderer never receives raw manifests.
 - `resume.py` validates a local export and its manifest, then saves [per-document checkpoints](resuming-reviews.md).
 - `manifest.py`: JSONL loading, writing, and latest-row selection.
 - `renderers.py`: Markdown report generation.

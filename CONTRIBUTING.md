@@ -16,7 +16,15 @@ Run the demo flow:
 ```bash
 paperless-review review --input sample_data/demo_documents.jsonl --output review/demo.jsonl --rules-only
 paperless-review triage review/demo.jsonl --output review/demo-triage.md
+paperless-review compare review/demo.jsonl sample_data/demo_candidate.jsonl \
+  --reference sample_data/demo_reference.jsonl --format html --output review/comparison.html
 ```
+
+Open the saved comparison offline. The fictional candidate gains one correct
+type and loses one correct action flag. Check that the filters and printed
+report agree with the [expected results](docs/comparing-runs.md).
+CI also tests the extracted source archive and repeats the HTML example with
+an installed wheel on Python 3.13.
 
 ## Guidelines
 

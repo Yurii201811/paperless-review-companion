@@ -10,6 +10,7 @@ from typing import Any
 
 from .client import PaperlessClient
 from .compare import compare_reviews, render_comparison
+from .compare_html import render_html
 from .manifest import append_jsonl, latest_by_document, load_jsonl, write_jsonl
 from .renderers import render_focus, render_full_report, render_triage
 from .resume import resume_export
@@ -118,6 +119,8 @@ def command_compare(args: argparse.Namespace) -> int:
         del report["documents"]
     if args.format == "json":
         output = json.dumps(report, indent=2, sort_keys=True) + "\n"
+    elif args.format == "html":
+        output = render_html(report)
     else:
         output = render_comparison(report)
     if args.output:
@@ -221,7 +224,7 @@ def build_parser() -> argparse.ArgumentParser:
     compare.add_argument("baseline", type=Path, help="Original review manifest (JSONL).")
     compare.add_argument("candidate", type=Path, help="Proposed review manifest (JSONL).")
     compare.add_argument("--reference", type=Path, required=True, help="Human-reviewed labels (JSONL).")
-    compare.add_argument("--format", choices=("markdown", "json"), default="markdown")
+    compare.add_argument("--format", choices=("markdown", "json", "html"), default="markdown")
     compare.add_argument("--output", type=Path, help="Write a report to this file instead of stdout.")
     compare.add_argument("--summary-only", action="store_true", help="Omit IDs and tag values.")
     compare.add_argument(

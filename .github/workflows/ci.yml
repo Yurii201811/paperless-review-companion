@@ -22,3 +22,21 @@ jobs:
         run: python -m pytest
       - name: Compile
         run: python -m compileall src tests
+      - name: Test the source archive and installed wheel
+        if: matrix.python-version == '3.13'
+        run: |
+          python -m pip install build
+          temp=$(mktemp -d)
+          python -m build --outdir "$temp/dist"
+          cd "$temp"
+          mkdir source
+          tar -xzf dist/*.tar.gz -C source --strip-components=1
+          python -m venv installed
+          installed/bin/python -m pip install --no-index --no-deps dist/*.whl
+          cd source
+          python -m pytest -q
+          ../installed/bin/paperless-review review --rules-only \
+            --input sample_data/demo_documents.jsonl --output baseline.jsonl
+          ../installed/bin/paperless-review compare baseline.jsonl sample_data/demo_candidate.jsonl \
+            --reference sample_data/demo_reference.jsonl --format html --output comparison.html
+          grep -q 'Regression check failed' comparison.html

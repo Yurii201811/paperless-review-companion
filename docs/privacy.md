@@ -24,6 +24,11 @@ titles, OCR excerpts, model summaries and free-form suggestions. Use
 counts can reveal information about a small archive. Use fictional examples
 when sharing a report.
 
+The HTML comparison is one local file with embedded styles and no scripts or
+external assets. Filtering leaves all rows in the file and in printed copies.
+Generate a separate `--summary-only` file to remove individual results. Keep
+reports out of shared folders and treat any PDF or screenshot as a new copy.
+
 ## Local Model Default
 
 The default model path uses Ollama. Prompts are sent to `http://127.0.0.1:11434`

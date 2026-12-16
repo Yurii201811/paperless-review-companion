@@ -71,12 +71,18 @@ After the quick demo, try the fictional candidate.
 
 ```bash
 paperless-review compare review/demo-review.jsonl sample_data/demo_candidate.jsonl \
-  --reference sample_data/demo_reference.jsonl
+  --reference sample_data/demo_reference.jsonl \
+  --format html --output review/comparison.html
 ```
 
-Both runs match **four of five documents**. The candidate correctly identifies a passport appointment confirmation, but flags course notes that need no action. The report shows each change, and the optional `--check` flag returns exit code 3 for this example.
+Open `review/comparison.html` in a browser. Both runs match **four of five documents**.
+Choose **Regressed** to find the unnecessary action flag on the course notes.
+Choose **Improved** to see the corrected passport appointment confirmation.
+The example uses a handmade candidate. It does not measure a model.
 
-[Read the comparison guide](docs/comparing-runs.md) for the answer key format, missing results, JSON output and script checks.
+![A five-document comparison shows four matches in each run. The candidate fixes document 2 and makes a new mistake on document 3.](docs/images/comparison.png)
+
+The report works offline without scripts. For aggregate counts without IDs or individual tag values, add `--summary-only`. The optional `--check` returns exit code 3 for this example. [Read the comparison guide](docs/comparing-runs.md) for the answer key format, missing results and JSON output.
 
 ## How review works
 

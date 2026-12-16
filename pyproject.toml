@@ -39,6 +39,9 @@ paperless-review = "paperless_review_companion.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+paperless_review_companion = ["comparison.css"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
