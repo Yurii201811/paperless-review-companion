@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here.
 
+## Unreleased
+
+- Compare two saved reviews against human-labelled examples without accessing Paperless or a model. See which classification fields improved or regressed, find incomplete pairs and check for new manual reviews. Use Markdown or JSON and an optional exit code for scripts.
+
 ## 0.2.0 - 2026-11-21
 
 - Hardened write-back plan validation so malformed or manually altered safety

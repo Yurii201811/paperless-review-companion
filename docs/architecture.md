@@ -12,6 +12,9 @@ flowchart TD
   D --> G[Focus queue]
   D --> H[Write-back dry-run plan]
   H --> I[Optional guarded tag write-back]
+  D --> J[Offline controlled tag comparison]
+  K[Second manifest] --> J
+  L[Human-reviewed labels] --> J
 ```
 
 ## Components
@@ -19,6 +22,7 @@ flowchart TD
 - `client.py`: Paperless REST API client using only the Python standard library.
 - `review.py`: prompt construction, Ollama calls, rules-only fallback, and result
   normalization.
+- `compare.py` scores paired runs against [human-reviewed labels](comparing-runs.md) offline.
 - `manifest.py`: JSONL loading, writing, and latest-row selection.
 - `renderers.py`: Markdown report generation.
 - `writeback.py`: dry-run planning and guarded tag application.

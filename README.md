@@ -7,7 +7,7 @@
 Preview suggested tags for Paperless-ngx documents before changing your archive.
 Start with five sample documents. The rules-only demo runs locally without a Paperless server or a model download.
 
-[Try the demo](#quick-demo) · [See the documents](sample_data/demo_documents.jsonl) · [Connect Paperless](#paperless-api-review) · [Privacy](docs/privacy.md)
+[Try the demo](#quick-demo) · [Compare runs](#compare-two-runs) · [Connect Paperless](#paperless-api-review) · [Privacy](docs/privacy.md)
 
 | Review step | What the sample shows |
 | --- | --- |
@@ -44,6 +44,21 @@ Open [the sample input](sample_data/demo_documents.jsonl) beside the generated
 `review/demo-focus.md` and `review/demo-plan.md`. The plan flags document 5,
 a screenshot with a confidence score of 0.65. Its classification needs review.
 **The sample plan cannot be applied as a batch.** No archive changes occur during this demo.
+
+## Compare two runs
+
+Before switching models or changing the rules, compare the controlled tags from two saved reviews against labels you checked yourself. The comparison runs offline.
+
+After the quick demo, try the fictional candidate.
+
+```bash
+paperless-review compare review/demo-review.jsonl sample_data/demo_candidate.jsonl \
+  --reference sample_data/demo_reference.jsonl
+```
+
+Both runs match **four of five documents**. The candidate correctly identifies a passport appointment confirmation, but flags course notes that need no action. The report shows each change, and the optional `--check` flag returns exit code 3 for this example.
+
+[Read the comparison guide](docs/comparing-runs.md) for the answer key format, missing results, JSON output and script checks.
 
 ## How review works
 

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .client import PaperlessClient
+from .compare import compare_reviews, render_comparison
 from .manifest import append_jsonl, latest_by_document, load_jsonl, write_jsonl
 from .renderers import render_focus, render_full_report, render_triage
 from .review import (
@@ -74,8 +75,10 @@ def load_latest_manifest(path: Path) -> list[dict[str, Any]]:
     return latest_by_document(load_jsonl(path))
 
 
-def write_text(path: Path, value: str) -> None:
+def write_text(path: Path, value: str, *, protected_paths: tuple[Path, ...] = ()) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    if protected_paths and path.exists() and any(path.samefile(source) for source in protected_paths):
+        raise ValueError("Output must be separate from the input files.")
     path.write_text(value, encoding="utf-8")
     print(path)
 
@@ -96,6 +99,22 @@ def command_focus(args: argparse.Namespace) -> int:
     rows = load_latest_manifest(args.manifest)
     write_text(args.output, render_focus(str(args.manifest), rows, limit=args.limit))
     return 0
+
+
+def command_compare(args: argparse.Namespace) -> int:
+    paths = (args.baseline, args.candidate, args.reference)
+    report = compare_reviews(*(load_jsonl(path) for path in paths))
+    if args.summary_only:
+        del report["documents"]
+    if args.format == "json":
+        output = json.dumps(report, indent=2, sort_keys=True) + "\n"
+    else:
+        output = render_comparison(report)
+    if args.output:
+        write_text(args.output, output, protected_paths=paths)
+    else:
+        sys.stdout.write(output)
+    return 3 if args.check and not report["check_passed"] else 0
 
 
 def command_plan_writeback(args: argparse.Namespace) -> int:
@@ -164,6 +183,24 @@ def build_parser() -> argparse.ArgumentParser:
     focus.add_argument("--output", type=Path, required=True)
     focus.add_argument("--limit", type=positive_int, default=100)
     focus.set_defaults(func=command_focus)
+
+    compare = sub.add_parser(
+        "compare",
+        help="Check two saved runs against human-reviewed classification labels, offline.",
+        description="Compare controlled tags by document ID. No archive or model calls are made.",
+    )
+    compare.add_argument("baseline", type=Path, help="Original review manifest (JSONL).")
+    compare.add_argument("candidate", type=Path, help="Proposed review manifest (JSONL).")
+    compare.add_argument("--reference", type=Path, required=True, help="Human-reviewed labels (JSONL).")
+    compare.add_argument("--format", choices=("markdown", "json"), default="markdown")
+    compare.add_argument("--output", type=Path, help="Write a report to this file instead of stdout.")
+    compare.add_argument("--summary-only", action="store_true", help="Omit IDs and tag values.")
+    compare.add_argument(
+        "--check",
+        action="store_true",
+        help="Exit 3 for incomplete comparisons, lost matches or newly flagged reviews.",
+    )
+    compare.set_defaults(func=command_compare)
 
     plan = sub.add_parser("plan-writeback", help="Create a tag-only dry-run write-back plan.")
     plan.add_argument("manifest", type=Path)

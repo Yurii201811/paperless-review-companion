@@ -1,0 +1,5 @@
+{"action_needed": true, "document_id": 1, "document_type": "invoice", "primary_category": "finance_tax", "sensitivity": "sensitive"}
+{"action_needed": true, "document_id": 2, "document_type": "appointment_confirmation", "primary_category": "identity", "sensitivity": "highly_sensitive"}
+{"action_needed": false, "document_id": 3, "document_type": "course_material", "primary_category": "learning_books", "sensitivity": "internal"}
+{"action_needed": false, "document_id": 4, "document_type": "lease", "primary_category": "housing_travel", "sensitivity": "sensitive"}
+{"action_needed": false, "document_id": 5, "document_type": "image", "primary_category": "media", "sensitivity": "internal"}

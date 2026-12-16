@@ -8,13 +8,21 @@ This project assumes your Paperless archive is private.
 - review manifests
 - Markdown reports
 - write-back plans
+- comparison references and reports, including IDs and tag differences
 - terminal logs containing document titles or summaries
 
 Prefer `PAPERLESS_TOKEN` over `--paperless-token`; command-line arguments may be
 visible in process listings or captured in shell history.
 
-Those paths are ignored by `.gitignore`, but you should still inspect commits
-before publishing.
+Keep private files in the ignored `review/`, `exports/`, `manifests/` or
+`reports/` directories. The `sample_data/` directory is reserved for fictional
+examples. Inspect staged changes before publishing.
+
+The [comparison command](comparing-runs.md) reads saved files only. It omits
+titles, OCR excerpts, model summaries and free-form suggestions. Use
+`--summary-only` to omit document IDs and tag values too. Even aggregate
+counts can reveal information about a small archive. Use fictional examples
+when sharing a report.
 
 ## Local Model Default
 
