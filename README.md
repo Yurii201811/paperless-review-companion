@@ -7,7 +7,7 @@
 Preview suggested tags for Paperless-ngx documents before changing your archive.
 Start with five sample documents. The rules-only demo runs locally without a Paperless server or a model download.
 
-[Try the demo](#quick-demo) · [Resume a batch](#resume-a-batch) · [Compare runs](#compare-two-runs) · [Connect Paperless](#paperless-api-review) · [Privacy](docs/privacy.md)
+[Try the demo](#quick-demo) · [Resume a batch](#resume-a-batch) · [Compare runs](#compare-two-runs) · [Connect Paperless](#paperless-api-review) · [Check saved tags](docs/checking-tags.md) · [Privacy](docs/privacy.md)
 
 | Review step | What the sample shows |
 | --- | --- |
@@ -118,6 +118,8 @@ Repeating an ordinary review with the same `--output` appends the results again.
 Reports show the latest row for each document. Only local JSONL exports
 support [resuming a batch](#resume-a-batch).
 
+API reviews use a fixed page size. For example, `--limit 60 --page-size 50` reads the first 60 distinct IDs if available. A changing count or a repeated ID stops that batch before any results are appended. [See how pagination works](docs/checking-tags.md#how-the-client-handles-pages).
+
 ## Write-back
 
 **Only use this section with a reviewed plan from your own archive.** A dry run checks the
@@ -132,12 +134,20 @@ paperless-review plan-writeback review/paperless-review.jsonl \
   --report review/writeback-plan.md
 ```
 
-Preview the proposed changes with a dry run.
+Preview the missing links with a dry run. This reads the tag catalog and the current tags on each planned document.
 
 ```bash
 paperless-review apply-writeback review/writeback-plan.jsonl \
   --dry-run
 ```
+
+To check a previous batch **without changing anything**, run the read-only command against the same archive.
+
+```bash
+paperless-review check-tags review/writeback-plan.jsonl --summary-only
+```
+
+Exit code 3 means at least one planned tag is missing. Omit `--summary-only` to see the affected IDs and tag names. [Read the results and recover an interrupted batch](docs/checking-tags.md).
 
 <details>
 <summary>Apply reviewed tags to a live Paperless archive</summary>
@@ -158,6 +168,8 @@ remain safe. The document type must be a canonical lowercase label other than
 reviewed category, type, sensitivity, and action fields. Every JSONL line must
 be an object. Regenerate older plans after upgrading instead of editing them
 into the new schema.
+
+Apply skips complete documents and reads each update back. A mismatch stops the batch. Earlier changes may persist. Inspect the affected document before retrying.
 
 </details>
 

@@ -12,6 +12,8 @@ flowchart TD
   D --> G[Focus queue]
   D --> H[Write-back dry-run plan]
   H --> I[Optional guarded tag write-back]
+  H --> M[Read-only tag verification]
+  A --> M
   D --> J[Offline controlled tag comparison]
   K[Second manifest] --> J
   L[Human-reviewed labels] --> J
@@ -26,7 +28,7 @@ flowchart TD
 - `resume.py` validates a local export and its manifest, then saves [per-document checkpoints](resuming-reviews.md).
 - `manifest.py`: JSONL loading, writing, and latest-row selection.
 - `renderers.py`: Markdown report generation.
-- `writeback.py`: dry-run planning and guarded tag application.
+- `writeback.py` checks a whole plan, reads existing links for the dry run, applies only missing additions when explicitly enabled, and verifies saved tags. The separate [check-tags](checking-tags.md) path performs reads only.
 - `cli.py`: command-line interface.
 
 ## Manifest Shape

@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Keep page sizes stable during API reviews and stop at the last available page. A limit of 60 with a page size of 50 used to fetch documents 11 through 20 twice.
+- Use [`check-tags`](docs/checking-tags.md) to find missing planned tags with read-only requests. Dry runs now count only missing links. An explicitly confirmed apply skips complete documents, checks current tags again before each change and verifies the saved result. A mismatch stops the batch without undoing earlier changes.
 - Resume local JSONL reviews with `review --input ... --resume`. Each result is saved immediately. A later run skips matching completed work and retries changed, failed or incomplete reviews. Ordinary reviews keep their existing append behavior.
 - Compare two saved reviews against human-labelled examples without accessing Paperless or a model. See which classification fields improved or regressed, find incomplete pairs and check for new manual reviews. Use Markdown or JSON and an optional exit code for scripts.
 

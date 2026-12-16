@@ -44,6 +44,8 @@ Rules-only mode does not contact Ollama, so the endpoint guard does not apply.
 
 ## Write-Back Rules
 
+- [Checking saved tags](checking-tags.md) and a dry run read the tag catalog and planned documents from the configured archive. The client requests just the document ID and tags for these checks. Older servers may return additional fields. Use `check-tags --summary-only` to keep document IDs and tag names out of the result. A saved plan can contain private document titles.
+- The apply command reads current tags again before each update and checks the saved result afterwards. Avoid concurrent edits. A stopped operation can leave partial changes.
 - Write-back is tag-only.
 - Generated tags use the `ai_review:` prefix by default.
 - The tool refuses low-confidence, unknown-type, or unsafe rows.

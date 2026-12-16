@@ -4,7 +4,7 @@ import os
 from collections import Counter
 from typing import Any
 
-from .client import PaperlessClient
+from .client import PaperlessApiError, PaperlessClient
 from .constants import CONTROLLED_TAG_PREFIX
 from .manifest import document_of, review_of
 
@@ -129,6 +129,7 @@ def render_plan_report(source: str, planned: list[dict[str, Any]]) -> str:
 
 def validate_plan_for_apply(planned: list[Any], prefix: str = CONTROLLED_TAG_PREFIX) -> list[str]:
     failures: list[str] = []
+    seen: set[int] = set()
     if not planned:
         failures.append("plan is empty")
     for row_number, row in enumerate(planned, start=1):
@@ -139,6 +140,10 @@ def validate_plan_for_apply(planned: list[Any], prefix: str = CONTROLLED_TAG_PRE
         label = f"row {row_number} (document {document_id!r})"
         if type(document_id) is not int or document_id < 1:
             failures.append(f"{label}: document_id must be a positive integer")
+        elif document_id in seen:
+            failures.append(f"{label}: duplicate document_id")
+        else:
+            seen.add(document_id)
         if row.get("review_status") != "reviewed":
             failures.append(f"{label}: review_status is not reviewed")
         if row.get("dry_run") is not True:
@@ -220,6 +225,51 @@ def validate_plan_for_apply(planned: list[Any], prefix: str = CONTROLLED_TAG_PRE
     return failures
 
 
+def _inspect_tags(
+    client: PaperlessClient, planned: list[dict[str, Any]]
+) -> tuple[dict[str, int], dict[int, set[int]], dict[int, list[str]]]:
+    """Read all current links before proposing changes. This function never writes."""
+    names = client.list_tags()
+    current: dict[int, set[int]] = {}
+    missing: dict[int, list[str]] = {}
+    for row in planned:
+        doc_id = row["document_id"]
+        current[doc_id] = set(client.document_tag_ids(doc_id))
+        required = [name for name in row["tags_to_add"] if names.get(name) not in current[doc_id]]
+        if required:
+            missing[doc_id] = required
+    return names, current, missing
+
+
+def check_tag_plan(
+    client: PaperlessClient,
+    planned: list[Any],
+    *,
+    prefix: str = CONTROLLED_TAG_PREFIX,
+    summary_only: bool = False,
+) -> dict[str, Any]:
+    """Compare a reviewed plan with today's archive without applying the plan."""
+    failures = validate_plan_for_apply(planned, prefix)
+    if failures:
+        if summary_only:
+            failures = ["Invalid plan. Rebuild it from a reviewed manifest."]
+        return {"blocked": True, "check_passed": False, "failures": failures}
+    try:
+        _, _, missing = _inspect_tags(client, planned)
+    except (PaperlessApiError, OSError, ValueError) as exc:
+        raise PaperlessApiError("Could not verify all planned tags. Check archive access and retry.") from exc
+    report = {
+        "blocked": False,
+        "check_passed": not missing,
+        "documents_checked": len(planned),
+        "documents_with_missing_tags": len(missing),
+        "missing_tag_links": sum(map(len, missing.values())),
+    }
+    if not summary_only:
+        report["missing"] = [{"document_id": doc_id, "tags": tags} for doc_id, tags in missing.items()]
+    return report
+
+
 def apply_tag_plan(
     client: PaperlessClient,
     planned: list[Any],
@@ -234,28 +284,64 @@ def apply_tag_plan(
     if failures:
         return {"blocked": True, "failures": failures, "apply": apply}
 
-    existing_tags = client.list_tags()
-    all_tag_names = sorted({tag for row in planned for tag in (row.get("tags_to_add") or [])})
+    try:
+        existing_tags, before, missing = _inspect_tags(client, planned)
+    except (PaperlessApiError, OSError, ValueError):
+        return {
+            "apply": apply,
+            "blocked": True,
+            "failures": ["Cannot read all current tags. Check archive access and tag data. No changes requested."],
+        }
+    all_tag_names = sorted({tag for tags in missing.values() for tag in tags})
     tags_to_create = [tag for tag in all_tag_names if tag not in existing_tags]
     result = {
         "blocked": False,
         "apply": apply,
         "plan_rows": len(planned),
         "tags_to_create": len(tags_to_create),
-        "tag_links_to_add": sum(len(row.get("tags_to_add") or []) for row in planned),
+        "tag_links_to_add": sum(map(len, missing.values())),
         "created_tags": 0,
         "patched_documents": 0,
+        "unchanged_documents": len(planned) - len(missing),
+        "verified_documents": len(planned) - len(missing),
     }
     if not apply:
         return result
 
+    def stop(reason: str) -> dict[str, Any]:
+        return {
+            **result,
+            "blocked": True,
+            "failures": [
+                f"{reason} Earlier changes may persist. Inspect Paperless and run check-tags before retrying."
+            ],
+        }
+
+    used_ids = set(existing_tags.values())
     for tag in tags_to_create:
-        existing_tags[tag] = client.create_tag(tag)
+        try:
+            tag_id = client.create_tag(tag)
+        except (PaperlessApiError, OSError, ValueError):
+            return stop("Could not confirm tag creation.")
+        if tag_id in used_ids:
+            return stop("A new tag returned an existing ID.")
+        existing_tags[tag] = tag_id
+        used_ids.add(tag_id)
         result["created_tags"] += 1
-    for row in planned:
-        document_id = int(row["document_id"])
-        tag_ids = [existing_tags[tag] for tag in row.get("tags_to_add") or []]
-        current_tag_ids = client.document_tag_ids(document_id)
-        client.patch_document_tags(document_id, sorted(set(current_tag_ids) | set(tag_ids)))
+    for document_id, names in missing.items():
+        original = before[document_id]
+        required = original | {existing_tags[tag] for tag in names}
+        try:
+            if set(client.document_tag_ids(document_id)) != original:
+                return stop(
+                    f"Tags changed for document {document_id} since the first read. No update sent for it."
+                )
+            client.patch_document_tags(document_id, sorted(required))
+            saved = set(client.document_tag_ids(document_id))
+        except (PaperlessApiError, OSError, ValueError):
+            return stop(f"Could not confirm tags for document {document_id}.")
+        if not required.issubset(saved):
+            return stop(f"Read-back for document {document_id} is missing existing or planned tags.")
         result["patched_documents"] += 1
+        result["verified_documents"] += 1
     return result

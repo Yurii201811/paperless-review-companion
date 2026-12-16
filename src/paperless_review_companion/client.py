@@ -5,6 +5,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from itertools import islice
 from typing import Any, Iterator
 
 
@@ -65,27 +66,17 @@ class PaperlessClient:
             raise PaperlessApiError(f"{method} {url} returned non-object JSON")
         return value
 
-    def iter_documents(self, *, limit: int, page_size: int = 50, content_chars: int = 3500) -> Iterator[dict[str, Any]]:
-        emitted = 0
-        page = 1
-        while emitted < limit:
-            payload = self.request(
-                "GET",
-                "/api/documents/",
-                query={"page": page, "page_size": min(page_size, limit - emitted), "ordering": "id"},
-            )
-            results = payload.get("results", [])
-            if not isinstance(results, list) or not results:
-                return
-            for item in results:
-                if emitted >= limit:
-                    return
-                if not isinstance(item, dict) or "id" not in item:
-                    continue
-                detail = self.get_document(int(item["id"]), content_chars=content_chars)
-                emitted += 1
-                yield detail
-            page += 1
+    def iter_documents(
+        self, *, limit: int, page_size: int = 50, content_chars: int = 3500
+    ) -> Iterator[dict[str, Any]]:
+        # Page numbers are relative to page size. Shrinking the last page
+        # would move its starting offset back into the previous results.
+        rows = _collection(self, "documents", min(page_size, limit))
+        for item in islice(rows, limit):
+            detail = self.get_document(item["id"], content_chars=content_chars)
+            if _positive_id(detail.get("id")) != item["id"]:
+                raise PaperlessApiError("Document detail does not match its listing. Retry the review.")
+            yield detail
 
     def get_document(self, document_id: int, *, content_chars: int = 3500) -> dict[str, Any]:
         detail = self.request("GET", f"/api/documents/{document_id}/")
@@ -106,42 +97,74 @@ class PaperlessClient:
         }
 
     def document_tag_ids(self, document_id: int) -> list[int]:
-        detail = self.request("GET", f"/api/documents/{document_id}/")
+        detail = self.request("GET", f"/api/documents/{document_id}/", query={"fields": "id,tags"})
+        if _positive_id(detail.get("id")) != document_id:
+            raise PaperlessApiError("Tag response refers to a different document. Check the plan and archive.")
         return extract_tag_ids(detail.get("tags"))
 
     def list_tags(self) -> dict[str, int]:
         tags: dict[str, int] = {}
-        page = 1
-        while True:
-            payload = self.request("GET", "/api/tags/", query={"page": page, "page_size": 100})
-            results = payload.get("results", [])
-            if not isinstance(results, list) or not results:
-                return tags
-            for item in results:
-                if isinstance(item, dict) and isinstance(item.get("name"), str) and isinstance(item.get("id"), int):
-                    tags[item["name"]] = item["id"]
-            if not payload.get("next"):
-                return tags
-            page += 1
+        for item in _collection(self, "tags", 100):
+            name = item.get("name")
+            if not isinstance(name, str) or not name.strip() or name in tags:
+                raise PaperlessApiError("Missing or ambiguous tag name. Check the tag list before retrying.")
+            tags[name] = item["id"]
+        return tags
 
     def create_tag(self, name: str) -> int:
         payload = self.request("POST", "/api/tags/", body={"name": name})
-        tag_id = payload.get("id")
-        if not isinstance(tag_id, int):
-            raise PaperlessApiError(f"Could not create tag {name!r}: missing id")
-        return tag_id
+        if payload.get("name", name) != name:
+            raise PaperlessApiError("Paperless returned a different tag name. Check the created tag.")
+        return _positive_id(payload.get("id"))
 
     def patch_document_tags(self, document_id: int, tag_ids: list[int]) -> None:
         self.request("PATCH", f"/api/documents/{document_id}/", body={"tags": tag_ids})
 
 
+def _positive_id(value: Any) -> int:
+    if type(value) is not int or value <= 0:
+        raise PaperlessApiError("Paperless returned a missing or invalid object ID.")
+    return value
+
+
+def _collection(client: PaperlessClient, resource: str, page_size: int) -> Iterator[dict[str, Any]]:
+    """Walk Paperless page numbers, checking coverage before yielding each page."""
+    seen: set[int] = set()
+    last_id = 0
+    expected = None
+    page = 1
+    while True:
+        query: dict[str, Any] = {"page": page, "page_size": page_size}
+        if resource == "documents":
+            query["ordering"] = "id"
+            query["fields"] = "id"
+        payload = client.request("GET", f"/api/{resource}/", query=query)
+        count, rows = payload.get("count"), payload.get("results")
+        if type(count) is not int or count < 0 or not isinstance(rows, list) or "next" not in payload:
+            raise PaperlessApiError(f"Incomplete {resource} page {page}. Check the Paperless API response.")
+        if expected is not None and count != expected:
+            raise PaperlessApiError(f"The {resource} count changed during pagination. Retry on a stable archive.")
+        expected = count
+        for item in rows:
+            if not isinstance(item, dict):
+                raise PaperlessApiError(f"Invalid item on {resource} page {page}.")
+            item_id = _positive_id(item.get("id"))
+            if item_id in seen or (resource == "documents" and item_id <= last_id):
+                raise PaperlessApiError(f"Repeated or out-of-order {resource} on page {page}. Retry the request.")
+            seen.add(item_id)
+            last_id = item_id
+        more = payload["next"] is not None
+        if (not rows and count) or len(seen) > count or more != (len(seen) < count):
+            raise PaperlessApiError(f"Inconsistent coverage on {resource} page {page}. Retry the request.")
+        yield from rows
+        if not more:
+            return
+        page += 1
+
+
 def extract_tag_ids(value: Any) -> list[int]:
+    # Missing information must never be interpreted as an empty set. A tag
+    # update supplies the entire list, including tags created by other users.
     if not isinstance(value, list):
-        return []
-    ids: list[int] = []
-    for item in value:
-        if isinstance(item, int):
-            ids.append(item)
-        elif isinstance(item, dict) and isinstance(item.get("id"), int):
-            ids.append(item["id"])
-    return ids
+        raise PaperlessApiError("Paperless did not return a complete document tag list.")
+    return [_positive_id(item.get("id") if isinstance(item, dict) else item) for item in value]

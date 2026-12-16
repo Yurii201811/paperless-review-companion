@@ -19,7 +19,7 @@ from .review import (
     review_document,
     validate_ollama_endpoint,
 )
-from .writeback import apply_tag_plan, plan_rows, render_plan_report
+from .writeback import apply_tag_plan, check_tag_plan, plan_rows, render_plan_report
 
 
 def positive_int(value: str) -> int:
@@ -136,14 +136,29 @@ def command_plan_writeback(args: argparse.Namespace) -> int:
     return 0
 
 
-def command_apply_writeback(args: argparse.Namespace) -> int:
+def _archive_client(args: argparse.Namespace) -> PaperlessClient:
     url = args.paperless_url or os.environ.get("PAPERLESS_URL")
     token = args.paperless_token or os.environ.get("PAPERLESS_TOKEN")
     if not url or not token:
         raise SystemExit("Provide --paperless-url/--paperless-token or PAPERLESS_URL/PAPERLESS_TOKEN.")
+    return PaperlessClient(url, token, timeout=args.timeout)
+
+
+def command_check_tags(args: argparse.Namespace) -> int:
     planned = load_jsonl(args.plan)
-    client = PaperlessClient(url, token, timeout=args.timeout)
-    result = apply_tag_plan(client, planned, apply=args.apply and not args.dry_run, yes=args.yes, prefix=args.tag_prefix)
+    result = check_tag_plan(_archive_client(args), planned, prefix=args.tag_prefix, summary_only=args.summary_only)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    if result["blocked"]:
+        return 1
+    return 0 if result["check_passed"] else 3
+
+
+def command_apply_writeback(args: argparse.Namespace) -> int:
+    planned = load_jsonl(args.plan)
+    client = _archive_client(args)
+    result = apply_tag_plan(
+        client, planned, apply=args.apply and not args.dry_run, yes=args.yes, prefix=args.tag_prefix
+    )
     print(json.dumps(result, indent=2, sort_keys=True))
     return 1 if result.get("blocked") else 0
 
@@ -224,14 +239,18 @@ def build_parser() -> argparse.ArgumentParser:
     plan.set_defaults(func=command_plan_writeback)
 
     apply = sub.add_parser("apply-writeback", help="Dry-run or apply a guarded tag write-back plan.")
-    apply.add_argument("plan", type=Path)
-    apply.add_argument("--paperless-url")
-    apply.add_argument(
-        "--paperless-token",
-        help="Paperless API token (prefer PAPERLESS_TOKEN to avoid exposing it in process listings).",
-    )
-    apply.add_argument("--timeout", type=positive_int, default=120)
-    apply.add_argument("--tag-prefix", default="ai_review")
+    check = sub.add_parser("check-tags", help="Read-only check for missing planned tags in Paperless.")
+    for command in (apply, check):
+        command.add_argument("plan", type=Path)
+        command.add_argument("--paperless-url")
+        command.add_argument(
+            "--paperless-token",
+            help="Paperless API token (prefer PAPERLESS_TOKEN to avoid exposing it in process listings).",
+        )
+        command.add_argument("--timeout", type=positive_int, default=120)
+        command.add_argument("--tag-prefix", default="ai_review")
+    check.add_argument("--summary-only", action="store_true", help="Omit document IDs and tag names.")
+    check.set_defaults(func=command_check_tags)
     apply.add_argument("--dry-run", action="store_true", help="Check the plan without writing tags.")
     apply.add_argument("--apply", action="store_true", help="Apply tag changes.")
     apply.add_argument("--yes", action="store_true", help="Confirm live apply.")
