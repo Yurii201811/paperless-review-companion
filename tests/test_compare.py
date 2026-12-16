@@ -349,3 +349,22 @@ def test_html_large_batch_uses_aggregate_bars_and_keeps_details():
     assert 'width:95.000%' in page and 'width:100.000%' in page
     assert "19 comparable pairs" in page and "1 unpaired document" in page
     assert page.count("<h3>Document ") == 20
+
+
+def test_long_report_links_totals_and_filters_only_when_details_are_present():
+    labels = [label(i) for i in range(1, 14)]
+    rows = [prediction(key["document_id"]) for key in labels]
+    report = compare_reviews(rows, rows, labels)
+    detailed = render_html(report)
+    assert detailed.count('href="#totals"') == detailed.count('href="#documents"') == 1
+    assert detailed.index('id="filter-all"') < detailed.index('href="#totals"') < detailed.index('<ol ')
+    assert detailed.index("Document 13") < detailed.index('id="totals"') < detailed.index('href="#documents"')
+    for key in ("documents", "totals"):
+        assert f'id="{key}" tabindex="-1"' in detailed
+    short = render_html(compare_reviews(rows[:12], rows[:12], labels[:12]))
+    del report["documents"]
+    summary = render_html(report)
+    for page in (summary, short):
+        assert 'href="#totals"' not in page and 'href="#documents"' not in page
+    for page in (detailed, summary, short):
+        assert page.endswith("\n") and all(s == s.rstrip() for s in page.splitlines())

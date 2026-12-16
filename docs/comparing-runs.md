@@ -40,6 +40,8 @@ Open the saved file directly in a browser. It has no scripts, remote fonts or ot
 
 Use **Tab** to reach the filters and the arrow keys to switch between them. **Regressed** shows new field errors. **Improved** shows corrections. One document can appear in both groups. **Manual review** includes flags from either run. If a paired document first needs review in the candidate, **New review** isolates it. **Unpaired** lists cases where a fair comparison was impossible.
 
+For more than twelve documents, select **Jump to run totals** after the filters to skip the list. **Back to filters** returns to the selected group. The links stay inside the file and keep the filter in place.
+
 Filters only change the screen. **Print includes every document.** To omit IDs and individual tag values from the file itself, add `--summary-only` and write to a separate filename. Keep even the summary private when a small sample might identify someone.
 
 ## Set up a private comparison

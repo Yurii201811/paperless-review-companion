@@ -4,7 +4,7 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
-- Export a [single offline HTML comparison](docs/comparing-runs.md#review-a-comparison-in-the-browser) with keyboard filters, print support and a summary that omits individual results. Source distributions now include the three fictional examples used in the tests.
+- Export a [single offline HTML comparison](docs/comparing-runs.md#review-a-comparison-in-the-browser) with keyboard filters, shortcuts to the totals and back in long reports, print support and a summary that omits individual results. Source distributions now include the three fictional examples used in the tests.
 - Keep page sizes stable during API reviews and stop at the last available page. A limit of 60 with a page size of 50 used to fetch documents 11 through 20 twice.
 - Use [`check-tags`](docs/checking-tags.md) to find missing planned tags with read-only requests. Dry runs now count only missing links. An explicitly confirmed apply skips complete documents, checks current tags again before each change and verifies the saved result. A mismatch stops the batch without undoing earlier changes.
 - Resume local JSONL reviews with `review --input ... --resume`. Each result is saved immediately. A later run skips matching completed work and retries changed, failed or incomplete reviews. Ordinary reviews keep their existing append behavior.

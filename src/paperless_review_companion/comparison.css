@@ -28,6 +28,9 @@ h1, h2, h3 { line-height: 1.2; text-wrap: balance; font-weight: 650 }
 h1 { font-size: clamp(2rem, 5vw, 3rem); letter-spacing: -.05em }
 h2 { font-size: 1.4rem; letter-spacing: -.035em }
 h3 { font-size: 1.04rem; letter-spacing: -.015em }
+h2[id] { scroll-margin-top: 1rem }
+.jump { display: inline-block; color: var(--teal); font-size: .92rem; font-weight: 600; padding: .65rem .2rem; text-underline-offset: .18em }
+.jump:focus-visible, h2:focus-visible { outline: 3px solid #0a618e; outline-offset: 3px }
 p, dt, small, footer, .legend, .muted { color: var(--sub) }
 h1 + p, h2 + p, .decision p { margin-top: .4rem }
 .intro { padding-block: clamp(1.5rem, 4vw, 2.7rem) 1.4rem }
@@ -146,7 +149,7 @@ footer.wrap { margin-top: 2rem; padding-block: 1.25rem 2.5rem; border-top: 1px s
   :root { font-size: 10pt }
   body { background: white }
   .wrap { width: auto }
-  label, legend, fieldset + .note { display: none }
+  .jump, label, legend, fieldset + .note { display: none }
   h1, h2, h2 + p, .decision { break-after: avoid }
   .entry, .comparison, tr { break-inside: avoid }
   .entry { grid-template-columns: minmax(0, 1fr); gap: .35rem; padding: .7rem }

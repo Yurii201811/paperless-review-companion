@@ -8,6 +8,7 @@ from importlib.resources import files
 from .compare import STATES, Row
 
 SIDES = ("baseline", "candidate")
+COMPACT_LIMIT = 12
 DESCRIPTIONS = {
     "missing": "Missing result",
     "model_error": "Model error",
@@ -91,8 +92,9 @@ def _document(doc: Row, flags: list[str]) -> str:
     sides = "".join(
         f'<div><dt>{side.title()}</dt><dd>{_score_detail(doc[side])}</dd></div>' for side in SIDES
     )
+    classes = " ".join(["entry", *flags])
     return (
-        f'<li class="entry {" ".join(flags)}">'
+        f'<li class="{classes}">'
         f'<div class="identity"><h3>Document {int(doc["document_id"])}</h3>{"".join(changes)}</div>'
         f'<dl>{sides}</dl></li>'
     )
@@ -114,14 +116,18 @@ def _documents(docs: list[Row]) -> str:
             f'<input type="radio" name="filter" id="filter-{name}"{state}>'
             f'<label for="filter-{name}">{label} <b>{counts[name]:,}</b></label>'
         )
-    return f"""
-<section aria-labelledby="documents">
-  <h2 id="documents">Documents</h2>
+    if len(docs) > COMPACT_LIMIT:
+        controls.append('<a class="jump" href="#totals">Jump to run totals</a>')
+    entries = "\n      ".join(rows)
+    return f"""<section aria-labelledby="documents">
+  <h2 id="documents" tabindex="-1">Documents</h2>
   <p>Manual review includes flags from either run. A document can appear in several groups.</p>
   <fieldset>
     <legend class="sr">Show documents</legend>
     {"".join(controls)}
-    <ol class="entries">{"".join(rows)}</ol>
+    <ol class="entries">
+      {entries}
+    </ol>
   </fieldset>
   <p class="note">Printing includes all documents, even when a filter is selected.</p>
 </section>"""
@@ -133,22 +139,24 @@ def _metrics(report: Row) -> str:
         f'<tr><th scope="row">{name}</th><td>{report["baseline"][key]:,}</td>'
         f'<td>{report["candidate"][key]:,}</td></tr>' for key, name in fields.items()
     )
-    return f"""
-<section class="metrics" aria-labelledby="totals">
-  <h2 id="totals">Run totals</h2>
+    back = ""
+    if len(report.get("documents", ())) > COMPACT_LIMIT:
+        back = '<a class="jump" href="#documents">Back to filters</a>'
+    return f"""<section class="metrics" aria-labelledby="totals">
+  <h2 id="totals" tabindex="-1">Run totals</h2>
   <table aria-labelledby="totals">
     <thead><tr><th scope="col">Metric</th><th scope="col">Baseline</th><th scope="col">Candidate</th></tr></thead>
     <tbody>{rows}</tbody>
   </table>
   <p class="note">Only comparable pairs count toward gains, losses and new review flags.
-  An exact match can still need a manual check. Missing or invalid predictions stay outside the scored total.</p>
+  An exact match can still need a manual check. Missing or invalid predictions stay outside the scored total.</p>{back}
 </section>"""
 
 
 def _scores(report: Row) -> str:
     total = report["reference_documents"]
     docs = report.get("documents")
-    by_item = bool(docs) and total <= 12
+    by_item = bool(docs) and total <= COMPACT_LIMIT
     lines = []
     for side in SIDES:
         exact = report[side]["exact"]
@@ -230,8 +238,8 @@ def render_html(report: Row) -> str:
       <p class="counts">{breakdown}</p><p>{explanation}</p>
     </div>
   </section>
-  {details}
-  {_metrics(report)}
+{details}
+{_metrics(report)}
 </main>
 <footer class="wrap">
   This report compares category, document type, sensitivity and action against reference labels.
