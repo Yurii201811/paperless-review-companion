@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Resume local JSONL reviews with `review --input ... --resume`. Each result is saved immediately. A later run skips matching completed work and retries changed, failed or incomplete reviews. Ordinary reviews keep their existing append behavior.
 - Compare two saved reviews against human-labelled examples without accessing Paperless or a model. See which classification fields improved or regressed, find incomplete pairs and check for new manual reviews. Use Markdown or JSON and an optional exit code for scripts.
 
 ## 0.2.0 - 2026-11-21

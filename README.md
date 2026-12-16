@@ -7,7 +7,7 @@
 Preview suggested tags for Paperless-ngx documents before changing your archive.
 Start with five sample documents. The rules-only demo runs locally without a Paperless server or a model download.
 
-[Try the demo](#quick-demo) · [Compare runs](#compare-two-runs) · [Connect Paperless](#paperless-api-review) · [Privacy](docs/privacy.md)
+[Try the demo](#quick-demo) · [Resume a batch](#resume-a-batch) · [Compare runs](#compare-two-runs) · [Connect Paperless](#paperless-api-review) · [Privacy](docs/privacy.md)
 
 | Review step | What the sample shows |
 | --- | --- |
@@ -44,6 +44,24 @@ Open [the sample input](sample_data/demo_documents.jsonl) beside the generated
 `review/demo-focus.md` and `review/demo-plan.md`. The plan flags document 5,
 a screenshot with a confidence score of 0.65. Its classification needs review.
 **The sample plan cannot be applied as a batch.** No archive changes occur during this demo.
+
+## Resume a batch
+
+For a local export, add `--resume` from the first run. Each result is saved
+before the next document starts. After an interruption, repeat the same command.
+
+```bash
+paperless-review review --input sample_data/demo_documents.jsonl \
+  --output review/resume-demo.jsonl --rules-only --resume --limit 2
+```
+
+With a fresh output, three runs finish **2, 2 and 1** documents. A fourth
+skips all five. Changed OCR, a different classifier or an incomplete response
+put a document back in the queue. Check for `remaining 0` before using the
+final report. A finished classification can still need human review.
+
+See [resuming reviews](docs/resuming-reviews.md) for Ollama, older manifests
+and recovery from an interrupted write.
 
 ## Compare two runs
 
@@ -96,8 +114,9 @@ non-loopback Ollama-compatible endpoint is blocked unless you add
 `--allow-remote-ollama`; that flag means document metadata and OCR excerpts may
 leave your machine and must be supplied again on each intentional remote run.
 
-Resume into the same manifest by running with the same `--output`; later rows
-replace earlier rows for reporting, but the manifest remains append-only.
+Repeating an ordinary review with the same `--output` appends the results again.
+Reports show the latest row for each document. Only local JSONL exports
+support [resuming a batch](#resume-a-batch).
 
 ## Write-back
 

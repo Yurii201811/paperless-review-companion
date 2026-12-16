@@ -23,6 +23,7 @@ flowchart TD
 - `review.py`: prompt construction, Ollama calls, rules-only fallback, and result
   normalization.
 - `compare.py` scores paired runs against [human-reviewed labels](comparing-runs.md) offline.
+- `resume.py` validates a local export and its manifest, then saves [per-document checkpoints](resuming-reviews.md).
 - `manifest.py`: JSONL loading, writing, and latest-row selection.
 - `renderers.py`: Markdown report generation.
 - `writeback.py`: dry-run planning and guarded tag application.
@@ -32,9 +33,16 @@ flowchart TD
 
 Each review row contains:
 
-- `status`: `reviewed` or an error status
+- `status` can be `reviewed`, `model_error` or, in resume mode, `incomplete`
 - `document`: metadata and optional OCR excerpt
 - `review`: normalized model or rules-only classification
+- Successful resumable rows also include `checkpoint.version` and `checkpoint.sha256`.
+
+In resume mode the classifier checks the raw response before normalizing
+it. This prevents default values from making a partial result look complete.
+The checkpoint hashes the schema version, package version, classifier settings
+and row without the checkpoint itself. Bump `CHECKPOINT_VERSION` when the
+prompt, model options, rules or normalization change within a package version.
 
 Rendering functions deduplicate by `document.id`, so resumed manifests can stay
 append-only while reports show the latest row for each document.

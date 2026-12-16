@@ -5,6 +5,20 @@ from pathlib import Path
 from typing import Any, Iterable
 
 
+def strict_json(text: str) -> Any:
+    """Reject ambiguous JSON before using it to decide what work can be skipped."""
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("Duplicate JSON key.")
+        return result
+
+    value = json.loads(text, object_pairs_hook=unique_object)
+    # Also reject non-finite numbers (including overflow) and lone surrogates.
+    json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    return value
+
+
 def load_jsonl(path: Path) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     with path.open(encoding="utf-8") as handle:

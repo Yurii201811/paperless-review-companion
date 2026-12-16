@@ -9,6 +9,7 @@ import urllib.request
 from typing import Any
 
 from .constants import CATEGORIES, PROTECTED_CATEGORIES, REQUIRED_REVIEW_FIELDS, SENSITIVITIES
+from .manifest import strict_json
 
 DEFAULT_MODEL = "gemma3:4b"
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434/api/generate"
@@ -119,6 +120,7 @@ def ollama_review(
     ollama_url: str,
     timeout: int,
     allow_remote: bool = False,
+    require_complete: bool = False,
 ) -> dict[str, Any]:
     validate_ollama_endpoint(ollama_url, allow_remote=allow_remote)
     body = json.dumps(
@@ -131,13 +133,21 @@ def ollama_review(
         }
     ).encode("utf-8")
     request = urllib.request.Request(ollama_url, data=body, headers={"Content-Type": "application/json"})
+    decode = strict_json if require_complete else json.loads
     with _open_ollama_request(request, ollama_url=ollama_url, timeout=timeout) as response:
-        payload = json.loads(response.read().decode("utf-8"))
+        payload = decode(response.read().decode("utf-8"))
+    if require_complete and (
+        not isinstance(payload, dict)
+        or payload.get("done") is not True
+        or payload.get("done_reason", "stop") != "stop"
+        or "error" in payload
+    ):
+        raise ValueError("Ollama did not confirm a finished response.")
     raw = payload.get("response", "")
     if not isinstance(raw, str):
         return {"parse_error": True, "raw_model_response": raw}
     try:
-        value = json.loads(raw)
+        value = decode(raw)
     except json.JSONDecodeError:
         return {"parse_error": True, "raw_model_response": raw}
     return value if isinstance(value, dict) else {"parse_error": True, "raw_model_response": raw}
@@ -260,6 +270,36 @@ def normalize_review(review: dict[str, Any], document: dict[str, Any]) -> dict[s
     return normalized
 
 
+def complete_review(review: dict[str, Any], document_id: int) -> bool:
+    """Check the original response before normalization can fill in missing fields."""
+    if any(review.get(key) is None for key in REQUIRED_REVIEW_FIELDS):
+        return False
+    for key in ("source", "primary_category", "sensitivity", "document_type", "summary", "rationale"):
+        if not isinstance(review[key], str) or not review[key].strip():
+            return False
+    for key in ("action_reason", "correspondent_or_source"):
+        if key not in review or (review[key] is not None and not isinstance(review[key], str)):
+            return False
+    tags = review["suggested_tags"]
+    dates = review.get("key_dates")
+    return (
+        type(review["document_id"]) is int and review["document_id"] == document_id
+        and review.get("parse_error", False) is False
+        and "error" not in review and review.get("status", "reviewed") == "reviewed"
+        and review["source"] in {"paperless", "import", "email", "scanner", "unknown"}
+        and review["primary_category"] in CATEGORIES
+        and review["sensitivity"] in SENSITIVITIES
+        and bool(clean_label(review["document_type"], ""))
+        and type(review["confidence"]) in (int, float) and 0 <= review["confidence"] <= 1
+        and type(review["action_needed"]) is bool
+        and type(review["keep_in_paperless"]) is bool
+        and type(review.get("needs_manual_review", False)) is bool
+        and isinstance(dates, list) and all(isinstance(date, str) and date.strip() for date in dates)
+        and isinstance(tags, list) and 3 <= len(tags) <= 8
+        and all(isinstance(tag, str) and clean_label(tag, "") for tag in tags)
+    )
+
+
 def review_document(
     document: dict[str, Any],
     *,
@@ -268,6 +308,7 @@ def review_document(
     ollama_url: str = DEFAULT_OLLAMA_URL,
     timeout: int = 120,
     allow_remote_ollama: bool = False,
+    require_complete: bool = False,
 ) -> dict[str, Any]:
     if not rules_only:
         validate_ollama_endpoint(ollama_url, allow_remote=allow_remote_ollama)
@@ -282,10 +323,19 @@ def review_document(
                 ollama_url=ollama_url,
                 timeout=timeout,
                 allow_remote=allow_remote_ollama,
+                require_complete=require_complete,
             )
         )
+        complete = not require_complete or complete_review(raw, document["id"])
         review = normalize_review(raw, document)
-        return {"status": "reviewed", "reviewed_at": reviewed_at, "document": document, "review": review}
+        if not complete:
+            review["needs_manual_review"] = True
+        return {
+            "status": "reviewed" if complete else "incomplete",
+            "reviewed_at": reviewed_at,
+            "document": document,
+            "review": review,
+        }
     except Exception as exc:  # noqa: BLE001 - CLI should preserve failed rows in the manifest.
         fallback = normalize_review(
             {

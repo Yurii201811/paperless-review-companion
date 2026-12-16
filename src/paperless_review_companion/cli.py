@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,7 @@ from .client import PaperlessClient
 from .compare import compare_reviews, render_comparison
 from .manifest import append_jsonl, latest_by_document, load_jsonl, write_jsonl
 from .renderers import render_focus, render_full_report, render_triage
+from .resume import resume_export
 from .review import (
     DEFAULT_MODEL,
     DEFAULT_OLLAMA_URL,
@@ -39,9 +41,27 @@ def load_input_documents(path: Path) -> list[dict[str, Any]]:
 
 
 def command_review(args: argparse.Namespace) -> int:
+    if args.resume and (args.input is None or args.paperless_url is not None or args.paperless_token is not None):
+        raise ValueError("--resume requires a local --input export and no Paperless API options.")
     if not args.rules_only:
         # Validate before reading a private export or fetching documents from Paperless.
         validate_ollama_endpoint(args.ollama_url, allow_remote=args.allow_remote_ollama)
+    classify = partial(
+        review_document,
+        rules_only=args.rules_only,
+        model=args.model,
+        ollama_url=args.ollama_url,
+        timeout=args.timeout,
+        allow_remote_ollama=args.allow_remote_ollama,
+    )
+    if args.resume:
+        classifier = ("rules",) if args.rules_only else ("ollama", args.model, args.ollama_url)
+        completed, skipped, failed, remaining = resume_export(
+            args.input, args.output, args.limit, classifier, partial(classify, require_complete=True)
+        )
+        print(args.output)
+        print(f"completed {completed}, skipped {skipped}, failed or incomplete {failed}, remaining {remaining}")
+        return 1 if failed else 0
     if args.input:
         documents = load_input_documents(args.input)
         if args.limit:
@@ -54,17 +74,7 @@ def command_review(args: argparse.Namespace) -> int:
         client = PaperlessClient(url, token, timeout=args.timeout)
         documents = list(client.iter_documents(limit=args.limit, page_size=args.page_size, content_chars=args.content_chars))
 
-    rows = [
-        review_document(
-            document,
-            rules_only=args.rules_only,
-            model=args.model,
-            ollama_url=args.ollama_url,
-            timeout=args.timeout,
-            allow_remote_ollama=args.allow_remote_ollama,
-        )
-        for document in documents
-    ]
+    rows = [classify(document) for document in documents]
     append_jsonl(args.output, rows)
     print(args.output)
     print(f"reviewed {len(rows)} document(s)")
@@ -144,6 +154,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     review = sub.add_parser("review", help="Classify Paperless documents into a JSONL manifest.")
     review.add_argument("--input", type=Path, help="Offline JSONL document export.")
+    review.add_argument(
+        "--resume", action="store_true",
+        help="Checkpoint each --input review and skip matching completed rows. --limit counts new attempts.",
+    )
     review.add_argument("--paperless-url", help="Paperless base URL.")
     review.add_argument(
         "--paperless-token",
