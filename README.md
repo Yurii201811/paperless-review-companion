@@ -7,7 +7,7 @@
 Preview suggested tags for Paperless-ngx documents before changing your archive.
 Start with five sample documents. The rules-only demo runs locally without a Paperless server or a model download.
 
-[Try the demo](#quick-demo) · [Resume a batch](#resume-a-batch) · [Compare runs](#compare-two-runs) · [Connect Paperless](#paperless-api-review) · [Check saved tags](docs/checking-tags.md) · [Privacy](docs/privacy.md)
+[Open the sample report](https://yurii201811.github.io/demos/paperless/) · [Run locally](#quick-demo) · [Resume a batch](#resume-a-batch) · [Compare runs](#compare-two-runs) · [Connect Paperless](#paperless-api-review) · [Check saved tags](docs/checking-tags.md) · [Privacy](docs/privacy.md)
 
 | Review step | What the sample shows |
 | --- | --- |
@@ -67,7 +67,7 @@ and recovery from an interrupted write.
 
 Before switching models or changing the rules, compare the controlled tags from two saved reviews against labels you checked yourself. The comparison runs offline.
 
-After the quick demo, try the fictional candidate.
+In the [interactive example](https://yurii201811.github.io/demos/paperless/), both runs match **four of five documents**. To reproduce it locally, run the quick demo above and compare its result with the sample candidate.
 
 ```bash
 paperless-review compare review/demo-review.jsonl sample_data/demo_candidate.jsonl \
@@ -75,7 +75,7 @@ paperless-review compare review/demo-review.jsonl sample_data/demo_candidate.jso
   --format html --output review/comparison.html
 ```
 
-Open `review/comparison.html` in a browser. Both runs match **four of five documents**.
+Open `review/comparison.html` in a browser.
 Choose **Regressed** to find the unnecessary action flag on the course notes.
 Choose **Improved** to see the corrected passport appointment confirmation.
 The example uses a handmade candidate. It does not measure a model.
