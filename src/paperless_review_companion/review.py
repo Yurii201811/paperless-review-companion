@@ -11,6 +11,7 @@ from typing import Any
 from .constants import CATEGORIES, PROTECTED_CATEGORIES, REQUIRED_REVIEW_FIELDS, SENSITIVITIES
 from .manifest import strict_json
 
+RULES_VERSION = "2"
 DEFAULT_MODEL = "gemma3:4b"
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434/api/generate"
 
@@ -70,7 +71,8 @@ def compact_text(value: Any, limit: int = 3500) -> str:
 
 def searchable(document: dict[str, Any]) -> str:
     keys = ("title", "original_filename", "archive_filename", "mime_type", "content_excerpt")
-    return " ".join(str(document.get(key) or "") for key in keys).lower()
+    # Underscores separate words in filenames. Keep each field on its own line.
+    return "\n".join(re.sub(r"[\s_]+", " ", str(document.get(key) or "")) for key in keys).lower()
 
 
 def build_prompt(document: dict[str, Any]) -> str:
@@ -153,6 +155,28 @@ def ollama_review(
     return value if isinstance(value, dict) else {"parse_error": True, "raw_model_response": raw}
 
 
+def _word_rule(pattern: str) -> re.Pattern[str]:
+    # A space in a phrase accepts filename punctuation but not a field break.
+    pattern = pattern.replace(" ", r"[^\w\n]+")
+    return re.compile(rf"\b(?:{pattern})\b")
+
+
+_RULES = (
+    ("identity", "passport", _word_rule("passports?|national ids?|identity cards?|visas?|residence permits?")),
+    ("finance_tax", "invoice", _word_rule("invoices?|amount due|payment due|receipts?")),
+    ("finance_tax", "bank_statement", _word_rule("bank statements?|account statements?|transaction histor(?:y|ies)")),
+    ("finance_tax", "tax_document", _word_rule("tax(?:es)?|vat|income declarations?")),
+    ("housing_travel", "lease", _word_rule("leases?|rents?|landlords?|tenants?|mortgages?|bookings?")),
+    ("legal", "legal_document", _word_rule("courts?|lawsuits?|claims?|contracts?|agreements?|lawyers?")),
+    ("health_personal", "medical_document", _word_rule("medical|patients?|diagnos(?:is|es)|health")),
+    ("learning_books", "course_material", _word_rule("courses?|lessons?|exercises?|study notes?|books?")),
+    ("media", "image", re.compile(r"\b(?:image/png|image/jpeg|screenshots?)\b|\.(?:png|jpe?g)\b")),
+    ("work_product", "work_document", _word_rule("projects?|proposals?|meeting notes?|research reports?")),
+    ("personal_strategy", "note", _word_rule("goals?|strateg(?:y|ies)|journals?|personal plans?")),
+)
+_URGENT = _word_rule("due|deadlines?|expires|expired|overdue|courts?|claims?|appointments?")
+
+
 def rules_review(document: dict[str, Any]) -> dict[str, Any]:
     text = searchable(document)
     category = "other"
@@ -161,21 +185,8 @@ def rules_review(document: dict[str, Any]) -> dict[str, Any]:
     action_needed = False
     action_reason = None
 
-    rules: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-        ("identity", "passport", ("passport", "national id", "identity card", "visa", "residence permit")),
-        ("finance_tax", "invoice", ("invoice", "amount due", "payment due", "receipt")),
-        ("finance_tax", "bank_statement", ("bank statement", "account statement", "transaction history")),
-        ("finance_tax", "tax_document", ("tax", "vat", "income declaration")),
-        ("housing_travel", "lease", ("lease", "rent", "landlord", "tenant", "mortgage", "booking")),
-        ("legal", "legal_document", ("court", "lawsuit", "claim", "contract", "agreement", "lawyer")),
-        ("health_personal", "medical_document", ("medical", "patient", "diagnosis", "health")),
-        ("learning_books", "course_material", ("course", "lesson", "exercise", "study notes", "book")),
-        ("media", "image", ("image/png", "image/jpeg", "screenshot", ".png", ".jpg", ".jpeg")),
-        ("work_product", "work_document", ("project", "proposal", "meeting notes", "research report")),
-        ("personal_strategy", "note", ("goals", "strategy", "journal", "personal plan")),
-    )
-    for found_category, found_type, terms in rules:
-        if any(term in text for term in terms):
+    for found_category, found_type, pattern in _RULES:
+        if pattern.search(text):
             category = found_category
             document_type = found_type
             break
@@ -187,8 +198,7 @@ def rules_review(document: dict[str, Any]) -> dict[str, Any]:
     elif category in {"learning_books", "media"}:
         sensitivity = "internal"
 
-    urgent_terms = ("due", "deadline", "expires", "expired", "overdue", "court", "claim", "appointment")
-    if category in {"legal", "finance_tax", "identity", "housing_travel"} and any(term in text for term in urgent_terms):
+    if category in {"legal", "finance_tax", "identity", "housing_travel"} and _URGENT.search(text):
         action_needed = True
         action_reason = "Contains a deadline, official process, payment, or legal/identity signal."
 
