@@ -43,6 +43,68 @@ def test_rules_review_detects_invoice_action() -> None:
     assert review["keep_in_paperless"] is True
 
 
+@pytest.mark.parametrize(
+    "title",
+    ["Private meeting notes", "Current project proposal", "Project release", "Project bookkeeper"],
+)
+def test_embedded_keywords_do_not_override_work_documents(title: str) -> None:
+    row = review_document({"id": 1, "title": title, "content_excerpt": "Draft."}, rules_only=True)
+    review = row["review"]
+
+    assert row["status"] == "reviewed"
+    assert review["primary_category"] == "work_product"
+    assert review["document_type"] == "work_document"
+    assert review["sensitivity"] == "internal"
+    assert review["confidence"] == 0.86
+    assert review["suggested_tags"] == ["category_work_product", "type_work_document", "sensitivity_internal"]
+    assert "work document in work product" in review["summary"]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"content_excerpt": "Private taxi ride, currently on release."},
+        {"title": "Bank", "original_filename": "statement.pdf"},
+        {"archive_filename": "scan.jpgbackup"},
+    ],
+)
+def test_no_whole_term_means_low_confidence_and_manual_review(fields: dict) -> None:
+    review = review_document({"id": 2, **fields}, rules_only=True)["review"]
+    assert review["primary_category"] == "other"
+    assert review["document_type"] == "unknown"
+    assert review["confidence"] == 0.45
+    assert review["needs_manual_review"] is True
+
+
+@pytest.mark.parametrize(
+    "fields, expected_type, urgent",
+    [
+        ({"original_filename": "2026_BANK-statements.pdf"}, "bank_statement", False),
+        ({"archive_filename": "ID/Residence_Permits_Expired.pdf"}, "passport", True),
+        ({"title": "VAT: 25%"}, "tax_document", False),
+        ({"content_excerpt": "Income taxes overdue."}, "tax_document", True),
+        ({"content_excerpt": "Payment\n  due."}, "invoice", True),
+        ({"title": "Claims and agreements"}, "legal_document", True),
+        ({"original_filename": "photo.JPG"}, "image", False),
+        ({"mime_type": "image/png"}, "image", False),
+    ],
+)
+def test_rule_words_and_phrases(fields: dict, expected_type: str, urgent: bool) -> None:
+    review = rules_review({"id": 3, **fields})
+    assert review["document_type"] == expected_type
+    assert review["action_needed"] is urgent
+    assert bool(review["action_reason"]) is urgent
+    assert ("action_needed" in review["suggested_tags"]) is urgent
+
+
+def test_embedded_urgent_terms_do_not_create_an_action() -> None:
+    review = rules_review({"id": 4, "title": "Invoice", "content_excerpt": "Disclaimer: undue delay."})
+    assert review["document_type"] == "invoice"
+    assert review["action_needed"] is False
+    assert review["action_reason"] is None
+    assert "action_needed" not in review["suggested_tags"]
+
+
 def test_normalize_protects_identity_from_keep_false() -> None:
     document = {"id": 11, "title": "passport.pdf"}
     review = normalize_review(

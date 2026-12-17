@@ -81,6 +81,21 @@ def test_plain_review_preserves_append_behavior_and_old_rows_are_reprocessed_onc
     assert len(plan_rows(latest_by_document(load_jsonl(output)))) == 3
 
 
+def test_resume_rechecks_legacy_rules_once(batch):
+    source, output, args = batch
+    document = {"id": 1, "title": "Private meeting notes"}
+    write_jsonl(source, [document])
+    legacy = review.review_document(document, rules_only=True)
+    legacy["checkpoint"] = resume._checkpoint(legacy, ("rules",))
+    write_jsonl(output, [legacy])
+
+    assert cli.main([*args, "--rules-only"]) == 0
+    assert cli.main([*args, "--rules-only"]) == 0
+    original, corrected = load_jsonl(output)
+    assert original == legacy
+    assert corrected["review"]["primary_category"] == "work_product"
+
+
 def test_rules_only_demo_checkpoints_a_complete_low_confidence_review(tmp_path, capsys):
     source = Path(__file__).resolve().parents[1] / "sample_data" / "demo_documents.jsonl"
     output = tmp_path / "demo.jsonl"

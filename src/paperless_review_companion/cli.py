@@ -17,6 +17,7 @@ from .resume import resume_export
 from .review import (
     DEFAULT_MODEL,
     DEFAULT_OLLAMA_URL,
+    RULES_VERSION,
     review_document,
     validate_ollama_endpoint,
 )
@@ -56,7 +57,7 @@ def command_review(args: argparse.Namespace) -> int:
         allow_remote_ollama=args.allow_remote_ollama,
     )
     if args.resume:
-        classifier = ("rules",) if args.rules_only else ("ollama", args.model, args.ollama_url)
+        classifier = ("rules", RULES_VERSION) if args.rules_only else ("ollama", args.model, args.ollama_url)
         completed, skipped, failed, remaining = resume_export(
             args.input, args.output, args.limit, classifier, partial(classify, require_complete=True)
         )
